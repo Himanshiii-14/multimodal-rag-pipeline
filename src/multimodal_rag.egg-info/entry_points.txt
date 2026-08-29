@@ -1,0 +1,3 @@
+[console_scripts]
+multimodal-rag = multimodal_rag.cli:main
+multimodal-rag-api = multimodal_rag.api.main:run_server

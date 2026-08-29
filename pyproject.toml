@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "multimodal-rag"
+version = "0.1.0"
+description = "Modular multimodal RAG pipeline with prompt evaluation and feedback"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "langchain-ollama",
+    "ollama",
+    "unstructured",
+    "pypdf",
+    "langchain",
+    "langchain-community",
+    "langchain-chroma",
+    "langchain-openai",
+    "python-dotenv",
+    "fastapi",
+    "uvicorn[standard]",
+    "python-multipart",
+    "pydantic",
+]
+
+[project.scripts]
+multimodal-rag = "multimodal_rag.cli:main"
+multimodal-rag-api = "multimodal_rag.api.main:run_server"
+
+[tool.setuptools.packages.find]
+where = ["src"]

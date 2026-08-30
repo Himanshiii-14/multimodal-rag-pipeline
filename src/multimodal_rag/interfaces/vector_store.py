@@ -1,4 +1,4 @@
-from typing import Any, Protocol
+from typing import Protocol
 
 from langchain_core.documents import Document
 
@@ -9,8 +9,18 @@ class VectorStore(Protocol):
     def add_documents(self, documents: list[Document]) -> None:
         ...
 
-    def as_retriever(self, search_kwargs: dict[str, Any] | None = None):
+    def similarity_search(
+        self,
+        query: str,
+        k: int = 3,
+        filter: dict | None = None,
+    ) -> list[Document]:
         ...
 
-    def similarity_search(self, query: str, k: int = 3) -> list[Document]:
+    def similarity_search_with_oversample(
+        self,
+        query: str,
+        k: int = 3,
+        oversample: int = 4,
+    ) -> list[Document]:
         ...

@@ -35,6 +35,7 @@ def new_project(name: str, description: str = "") -> dict[str, Any]:
         "settings": {
             "retrieval_k": 3,
             "run_evaluation": True,
+            "answer_mode": "rag",
         },
         "created_at": utc_now_iso(),
     }

@@ -71,8 +71,23 @@ class ChromaVectorStore:
         print("   -> Finished storing documents")
         print(f"Vector store saved to {self.persist_directory}")
 
-    def as_retriever(self, search_kwargs: dict | None = None):
-        return self._ensure_store().as_retriever(search_kwargs=search_kwargs or {})
+    def similarity_search(
+        self,
+        query: str,
+        k: int = 3,
+        filter: dict | None = None,
+    ) -> list[Document]:
+        store = self._ensure_store()
+        if filter:
+            return store.similarity_search(query, k=k, filter=filter)
+        return store.similarity_search(query, k=k)
 
-    def similarity_search(self, query: str, k: int = 3) -> list[Document]:
-        return self._ensure_store().similarity_search(query, k=k)
+    def similarity_search_with_oversample(
+        self,
+        query: str,
+        k: int = 3,
+        oversample: int = 4,
+    ) -> list[Document]:
+        """Fetch more candidates so post-filters (e.g. by source) still have enough chunks."""
+        fetch_k = max(k * oversample, k)
+        return self._ensure_store().similarity_search(query, k=fetch_k)

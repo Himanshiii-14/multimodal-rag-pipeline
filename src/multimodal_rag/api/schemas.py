@@ -1,5 +1,3 @@
-from typing import Any
-
 from pydantic import BaseModel, Field
 
 
@@ -15,6 +13,7 @@ class CreateChatRequest(BaseModel):
 class AskRequest(BaseModel):
     question: str
     run_evaluation: bool = True
+    job_description: str | None = None
 
 
 class FeedbackRequest(BaseModel):
@@ -26,23 +25,13 @@ class UpdateProjectSettingsRequest(BaseModel):
     description: str | None = None
     retrieval_k: int | None = Field(default=None, ge=1, le=10)
     run_evaluation: bool | None = None
+    answer_mode: str | None = Field(
+        default=None,
+        description="Project answer mode: 'rag' (embeddings) or 'llm' (full chunk context)",
+        pattern="^(rag|llm)$",
+    )
 
 
-class ProjectResponse(BaseModel):
-    id: str
-    name: str
-    description: str
-    persist_directory: str
-    created_at: str
-
-
-class DocumentResponse(BaseModel):
-    id: str
-    project_id: str
-    filename: str
-    status: str
-    current_step: str
-    steps: dict[str, Any]
-    chunks: list[dict[str, Any]]
-    error: str | None
-    created_at: str
+class RunEvalRequest(BaseModel):
+    run_judge: bool = True
+    k: int = Field(default=5, ge=1, le=10)

@@ -65,11 +65,6 @@ def main() -> None:
         default="",
         help="Optional feedback comment",
     )
-    feedback_parser.add_argument(
-        "--persist-directory",
-        default=None,
-        help="Directory for ChromaDB persistence (needed to init pipeline stores)",
-    )
 
     args = parser.parse_args()
     settings = Settings()
@@ -98,11 +93,7 @@ def main() -> None:
         return
 
     if args.command == "feedback":
-        vector_store = ChromaVectorStore.load(
-            persist_directory=args.persist_directory,
-            settings=settings,
-        )
-        query_pipeline = QueryPipeline(vector_store=vector_store, settings=settings)
+        query_pipeline = QueryPipeline(context_strategy=None, settings=settings)
         feedback = query_pipeline.submit_feedback(
             interaction_id=args.interaction_id,
             rating=args.rating,

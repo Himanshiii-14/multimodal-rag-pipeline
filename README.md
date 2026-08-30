@@ -100,7 +100,7 @@ Pass alternate implementations into `IngestionPipeline(...)` or `QueryPipeline(.
 
 ## Web UI (Agent)
 
-The project includes an OpenSlate-style web UI with:
+The project includes the **HireLens** web UI with:
 
 - Project management
 - PDF upload and live pipeline progress (partition → chunk → summarise → vectorize)

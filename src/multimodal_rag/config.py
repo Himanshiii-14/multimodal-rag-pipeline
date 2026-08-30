@@ -35,6 +35,20 @@ class Settings:
     # Storage
     interactions_path: str = "data/interactions.json"
     feedback_path: str = "data/feedback.json"
+    eval_cases_path: str = "data/eval_cases.json"
+    eval_reports_path: str = "data/eval_reports.json"
+
+    # Guardrails (comma-separated rule names in env GUARDRAIL_RULES)
+    guardrails_enabled: bool = field(
+        default_factory=lambda: _env("GUARDRAILS_ENABLED", "true").lower() in {"1", "true", "yes"}
+    )
+    guardrail_rules: list[str] = field(
+        default_factory=lambda: [
+            name.strip()
+            for name in _env("GUARDRAIL_RULES", "topic,safety,prompt_injection").split(",")
+            if name.strip()
+        ]
+    )
 
     def resolve_path(self, relative_path: str) -> Path:
         path = Path(relative_path)

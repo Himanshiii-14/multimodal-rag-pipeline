@@ -10,7 +10,6 @@ async function request(path, options = {}) {
 }
 
 export const api = {
-  health: () => request("/health"),
   listProjects: () => request("/projects"),
   createProject: (name, description = "") =>
     request("/projects", {
@@ -26,7 +25,6 @@ export const api = {
     return request(`/projects/${projectId}/documents`, { method: "POST", body: form });
   },
   getDocument: (documentId) => request(`/documents/${documentId}`),
-  getDocumentChunks: (documentId) => request(`/documents/${documentId}/chunks`),
   listChats: (projectId) => request(`/projects/${projectId}/chats`),
   createChat: (projectId, title = "New conversation") =>
     request(`/projects/${projectId}/chats`, {
@@ -35,11 +33,23 @@ export const api = {
       body: JSON.stringify({ title }),
     }),
   getChat: (chatId) => request(`/chats/${chatId}`),
-  ask: (projectId, chatId, question, runEvaluation = true) =>
+  ask: (projectId, chatId, question, runEvaluation = true, jobDescription = null) =>
     request(`/projects/${projectId}/chats/${chatId}/ask`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, run_evaluation: runEvaluation }),
+      body: JSON.stringify({
+        question,
+        run_evaluation: runEvaluation,
+        job_description: jobDescription || null,
+      }),
+    }),
+  listProjectFeedback: (projectId) => request(`/projects/${projectId}/feedback`),
+  getInsights: (projectId) => request(`/projects/${projectId}/insights`),
+  runEvals: (projectId, runJudge = true, k = 5) =>
+    request(`/projects/${projectId}/evals/run`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ run_judge: runJudge, k }),
     }),
   updateProjectSettings: (projectId, settings) =>
     request(`/projects/${projectId}/settings`, {
@@ -53,5 +63,4 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ rating, comment }),
     }),
-  listProjectFeedback: (projectId) => request(`/projects/${projectId}/feedback`),
 };

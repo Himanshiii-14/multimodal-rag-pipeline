@@ -24,3 +24,6 @@ class AskResult:
     retrieved_chunks: list[dict[str, Any]] = field(default_factory=list)
     evaluation: EvaluationResult | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
+    blocked: bool = False
+    guardrail: dict[str, Any] | None = None
+    jd_match: dict[str, Any] | None = None

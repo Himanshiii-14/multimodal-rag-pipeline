@@ -15,6 +15,7 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+*.egg-info/
 
 # Jupyter
 .ipynb_checkpoints/
@@ -32,6 +33,14 @@ Thumbs.db
 
 # Local interaction and feedback data
 data/
+
+# Local vector stores (CLI defaults / legacy)
+db/
+dbv2/
+
+# Generated export artifacts
+chunks_export.json
+rag_results.json
 
 # Frontend
 frontend/node_modules/

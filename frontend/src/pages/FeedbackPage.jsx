@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../api";
+import { ThemeToggle } from "../theme";
 
 function formatDate(value) {
   if (!value) return "—";
@@ -52,7 +53,10 @@ function HumanFeedbackList({ feedback }) {
       {feedback.map((item) => (
         <div key={item.id} className="human-feedback-item">
           <div className="human-feedback-header">
-            <span className="human-stars">{"★".repeat(item.rating)}{"☆".repeat(5 - item.rating)}</span>
+            <span className="human-stars">
+              {"★".repeat(item.rating)}
+              {"☆".repeat(5 - item.rating)}
+            </span>
             <span className="human-feedback-date">{formatDate(item.created_at)}</span>
           </div>
           {item.comment ? (
@@ -75,10 +79,7 @@ export default function FeedbackPage() {
   useEffect(() => {
     if (!projectId) return;
     setLoading(true);
-    Promise.all([
-      api.getProject(projectId),
-      api.listProjectFeedback(projectId),
-    ])
+    Promise.all([api.getProject(projectId), api.listProjectFeedback(projectId)])
       .then(([projectData, feedbackData]) => {
         setProject(projectData);
         setRecords(feedbackData);
@@ -94,7 +95,12 @@ export default function FeedbackPage() {
             ← Back to project
           </Link>
           <h1>Prompt feedback</h1>
-          <p>{project?.name || "Project"} · {records.length} interaction(s)</p>
+          <p>
+            {project?.name || "Project"} · {records.length} interaction(s)
+          </p>
+        </div>
+        <div className="feedback-page-actions">
+          <ThemeToggle />
         </div>
       </header>
 
@@ -111,34 +117,35 @@ export default function FeedbackPage() {
           </div>
         )}
 
-        {!loading && records.map((record) => (
-          <article key={record.interaction_id} className="feedback-card">
-            <div className="feedback-card-header">
-              <span className="feedback-date">{formatDate(record.created_at)}</span>
-              <span className="feedback-version">Prompt {record.prompt_version || "v1"}</span>
-            </div>
+        {!loading &&
+          records.map((record) => (
+            <article key={record.interaction_id} className="feedback-card">
+              <div className="feedback-card-header">
+                <span>{formatDate(record.created_at)}</span>
+                <span>Prompt {record.prompt_version || "v1"}</span>
+              </div>
 
-            <section className="feedback-block">
-              <h3>Question</h3>
-              <p className="feedback-question">{record.question}</p>
-            </section>
+              <section className="feedback-block">
+                <h3>Question</h3>
+                <p className="feedback-question">{record.question}</p>
+              </section>
 
-            <section className="feedback-block">
-              <h3>Answer</h3>
-              <p className="feedback-answer">{record.answer}</p>
-            </section>
+              <section className="feedback-block">
+                <h3>Answer</h3>
+                <p className="feedback-answer">{record.answer}</p>
+              </section>
 
-            <section className="feedback-block">
-              <h3>AI feedback</h3>
-              <AiEvaluation evaluation={record.ai_evaluation} />
-            </section>
+              <section className="feedback-block">
+                <h3>AI feedback</h3>
+                <AiEvaluation evaluation={record.ai_evaluation} />
+              </section>
 
-            <section className="feedback-block">
-              <h3>Human feedback</h3>
-              <HumanFeedbackList feedback={record.human_feedback} />
-            </section>
-          </article>
-        ))}
+              <section className="feedback-block">
+                <h3>Human feedback</h3>
+                <HumanFeedbackList feedback={record.human_feedback} />
+              </section>
+            </article>
+          ))}
       </main>
     </div>
   );

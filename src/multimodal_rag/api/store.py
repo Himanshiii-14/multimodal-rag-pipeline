@@ -86,8 +86,16 @@ class AppStore:
         if not project:
             return None
 
-        merged_settings = {**project.get("settings", {}), **settings_updates}
-        return self.update_project(project_id, settings=merged_settings)
+        updates = dict(settings_updates)
+        project_updates: dict[str, Any] = {}
+        if "description" in updates:
+            project_updates["description"] = updates.pop("description")
+
+        merged_settings = {**project.get("settings", {}), **updates}
+        # Defaults for older projects
+        merged_settings.setdefault("answer_mode", "rag")
+        project_updates["settings"] = merged_settings
+        return self.update_project(project_id, **project_updates)
 
     # Documents
     def list_documents(self, project_id: str | None = None) -> list[dict[str, Any]]:
@@ -227,6 +235,76 @@ class AppStore:
 
         records.sort(key=lambda item: item.get("created_at", ""), reverse=True)
         return records
+
+    def project_quality_insights(self, project_id: str) -> dict[str, Any]:
+        """Aggregate AI judge + human feedback for monitoring prompt quality."""
+        records = self.list_project_prompt_feedback(project_id)
+        if not records:
+            return {
+                "interaction_count": 0,
+                "with_ai_eval": 0,
+                "with_human_feedback": 0,
+                "avg_prompt_quality": None,
+                "avg_answer_quality": None,
+                "avg_faithfulness": None,
+                "avg_human_rating": None,
+                "prompt_versions": {},
+                "blocked_count": 0,
+                "recommendation": "Ask questions and rate answers to build quality insights.",
+            }
+
+        prompt_scores = []
+        answer_scores = []
+        faith_scores = []
+        human_ratings = []
+        versions: dict[str, int] = defaultdict(int)
+        blocked = 0
+        with_ai = 0
+        with_human = 0
+
+        for record in records:
+            versions[record.get("prompt_version") or "unknown"] += 1
+            evaluation = record.get("ai_evaluation") or {}
+            if evaluation:
+                with_ai += 1
+                if evaluation.get("prompt_quality_score") is not None:
+                    prompt_scores.append(float(evaluation["prompt_quality_score"]))
+                if evaluation.get("answer_quality_score") is not None:
+                    answer_scores.append(float(evaluation["answer_quality_score"]))
+                if evaluation.get("faithfulness_score") is not None:
+                    faith_scores.append(float(evaluation["faithfulness_score"]))
+            feedbacks = record.get("human_feedback") or []
+            if feedbacks:
+                with_human += 1
+                human_ratings.extend(float(item["rating"]) for item in feedbacks)
+            if (record.get("prompt_version") or "") == "guardrail":
+                blocked += 1
+
+        def avg(values: list[float]) -> float | None:
+            return round(sum(values) / len(values), 2) if values else None
+
+        avg_human = avg(human_ratings)
+        avg_prompt = avg(prompt_scores)
+        recommendation = "Quality signals look healthy. Keep collecting ratings."
+        if avg_prompt is not None and avg_prompt < 6:
+            recommendation = "Prompt quality is low — rewrite questions to be more specific (name candidate, metric, JD)."
+        elif avg_human is not None and avg_human < 3:
+            recommendation = "Human ratings are low — review retrieval (increase k) and prompt version."
+        elif with_human == 0:
+            recommendation = "No human ratings yet — rate answers so you can compare human vs AI judge."
+
+        return {
+            "interaction_count": len(records),
+            "with_ai_eval": with_ai,
+            "with_human_feedback": with_human,
+            "avg_prompt_quality": avg_prompt,
+            "avg_answer_quality": avg(answer_scores),
+            "avg_faithfulness": avg(faith_scores),
+            "avg_human_rating": avg_human,
+            "prompt_versions": dict(versions),
+            "blocked_count": blocked,
+            "recommendation": recommendation,
+        }
 
 
 class IngestionRunner:
@@ -374,6 +452,7 @@ class AgentService:
         chat_id: str,
         question: str,
         run_evaluation: bool | None = None,
+        job_description: str | None = None,
     ) -> dict[str, Any]:
         project = self.store.get_project(project_id)
         if not project:
@@ -387,28 +466,51 @@ class AgentService:
         retrieval_k = project_settings.get("retrieval_k", self.settings.retrieval_k)
         if run_evaluation is None:
             run_evaluation = project_settings.get("run_evaluation", True)
+        answer_mode = (project_settings.get("answer_mode") or "rag").lower()
 
         logger.info(
-            "Agent ask project=%s chat=%s k=%s evaluate=%s store=%s",
+            "Agent ask project=%s chat=%s mode=%s k=%s evaluate=%s store=%s",
             project_id,
             chat_id,
+            answer_mode,
             retrieval_k,
             run_evaluation,
             project["persist_directory"],
         )
 
-        with log_step(logger, "load vector store", path=project["persist_directory"]):
-            vector_store = ChromaVectorStore.load(
-                persist_directory=project["persist_directory"],
+        from multimodal_rag.factories.context import ContextStrategyFactory
+        from multimodal_rag.context.strategies import documents_from_project_chunks
+
+        factory = ContextStrategyFactory()
+        if answer_mode == "llm":
+            project_docs = self.store.list_documents(project_id)
+            chunk_documents = documents_from_project_chunks(project_docs)
+            context_strategy = factory.create(
+                "llm",
+                chunk_documents=chunk_documents,
+            )
+            query_pipeline = QueryPipeline(
+                context_strategy=context_strategy,
                 settings=self.settings,
             )
-        query_pipeline = QueryPipeline(vector_store=vector_store, settings=self.settings)
+        else:
+            with log_step(logger, "load vector store", path=project["persist_directory"]):
+                vector_store = ChromaVectorStore.load(
+                    persist_directory=project["persist_directory"],
+                    settings=self.settings,
+                )
+            context_strategy = factory.create("rag", vector_store=vector_store)
+            query_pipeline = QueryPipeline(
+                context_strategy=context_strategy,
+                settings=self.settings,
+            )
 
         self.store.append_message(chat_id, new_message("user", question))
         result = query_pipeline.ask(
             question,
             k=retrieval_k,
             run_evaluation=run_evaluation,
+            job_description=job_description,
         )
 
         assistant_message = new_message(
@@ -417,9 +519,17 @@ class AgentService:
             interaction_id=result.interaction_id,
             evaluation=result.evaluation.__dict__ if result.evaluation else None,
             retrieved_chunks=result.retrieved_chunks,
+            blocked=result.blocked,
+            guardrail=result.guardrail,
+            jd_match=result.jd_match,
+            answer_mode=result.metadata.get("answer_mode", answer_mode),
         )
         self.store.append_message(chat_id, assistant_message)
-        logger.info("Agent ask complete interaction=%s", result.interaction_id)
+        logger.info(
+            "Agent ask complete interaction=%s blocked=%s",
+            result.interaction_id,
+            result.blocked,
+        )
 
         return {
             "answer": result.answer,
@@ -427,6 +537,9 @@ class AgentService:
             "evaluation": result.evaluation.__dict__ if result.evaluation else None,
             "retrieved_chunks": result.retrieved_chunks,
             "message": assistant_message,
+            "blocked": result.blocked,
+            "guardrail": result.guardrail,
+            "jd_match": result.jd_match,
         }
 
     def submit_feedback(
@@ -440,10 +553,41 @@ class AgentService:
         if not project:
             raise ValueError("Project not found")
 
-        vector_store = ChromaVectorStore.load(
-            persist_directory=project["persist_directory"],
-            settings=self.settings,
-        )
-        query_pipeline = QueryPipeline(vector_store=vector_store, settings=self.settings)
+        query_pipeline = QueryPipeline(context_strategy=None, settings=self.settings)
         feedback = query_pipeline.submit_feedback(interaction_id, rating, comment)
         return feedback.to_dict()
+
+    def run_evals(
+        self,
+        project_id: str,
+        run_judge: bool = True,
+        k: int = 5,
+    ) -> dict[str, Any]:
+        from multimodal_rag.evaluation.eval_runner import EvalRunner, load_eval_cases
+
+        project = self.store.get_project(project_id)
+        if not project:
+            raise ValueError("Project not found")
+
+        cases_path = self.settings.resolve_path(self.settings.eval_cases_path)
+        if not cases_path.exists():
+            raise ValueError(f"Eval cases not found at {cases_path}")
+
+        cases = load_eval_cases(cases_path)
+        report = EvalRunner(self.settings).run(
+            persist_directory=project["persist_directory"],
+            cases=cases,
+            k=k,
+            run_judge=run_judge,
+        )
+        payload = report.to_dict()
+        payload["project_id"] = project_id
+
+        reports_path = self.settings.resolve_path(self.settings.eval_reports_path)
+        reports_path.parent.mkdir(parents=True, exist_ok=True)
+        existing = []
+        if reports_path.exists():
+            existing = json.loads(reports_path.read_text(encoding="utf-8"))
+        existing.append(payload)
+        reports_path.write_text(json.dumps(existing, indent=2, ensure_ascii=False), encoding="utf-8")
+        return payload

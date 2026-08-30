@@ -7,6 +7,7 @@ from multimodal_rag.api.schemas import (
     CreateChatRequest,
     CreateProjectRequest,
     FeedbackRequest,
+    RunEvalRequest,
     UpdateProjectSettingsRequest,
 )
 from multimodal_rag.api.store import AgentService, AppStore, IngestionRunner
@@ -121,14 +122,6 @@ def get_document(document_id: str):
     return document
 
 
-@app.get("/api/documents/{document_id}/chunks")
-def get_document_chunks(document_id: str):
-    document = store.get_document(document_id)
-    if not document:
-        raise HTTPException(status_code=404, detail="Document not found")
-    return document.get("chunks", [])
-
-
 # Chats
 @app.get("/api/projects/{project_id}/chats")
 def list_chats(project_id: str):
@@ -177,6 +170,7 @@ def ask_question(project_id: str, chat_id: str, payload: AskRequest):
             chat_id=chat_id,
             question=payload.question,
             run_evaluation=payload.run_evaluation,
+            job_description=payload.job_description,
         )
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -195,6 +189,27 @@ def list_project_feedback(project_id: str):
     if not store.get_project(project_id):
         raise HTTPException(status_code=404, detail="Project not found")
     return store.list_project_prompt_feedback(project_id)
+
+
+@app.get("/api/projects/{project_id}/insights")
+def project_insights(project_id: str):
+    if not store.get_project(project_id):
+        raise HTTPException(status_code=404, detail="Project not found")
+    return store.project_quality_insights(project_id)
+
+
+@app.post("/api/projects/{project_id}/evals/run")
+def run_project_evals(project_id: str, payload: RunEvalRequest):
+    try:
+        return agent_service.run_evals(
+            project_id=project_id,
+            run_judge=payload.run_judge,
+            k=payload.k,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
 @app.post("/api/projects/{project_id}/interactions/{interaction_id}/feedback")
